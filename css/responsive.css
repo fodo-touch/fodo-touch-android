@@ -1,0 +1,35 @@
+@media (min-width: 761px) and (max-width: 1024px) {
+  .editor { grid-template-columns: 56px minmax(0, 1fr) 256px; }
+}
+/* Ponsel potret: toolbar di bawah, panel menjadi laci yang bisa dibuka/tutup */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
+  .editor { grid-template: "top" 50px "work" minmax(0, 1fr) "tools" auto "panel" auto / minmax(0, 1fr); }
+  .topbar { padding: 0 4px; gap: 0; }
+  .topbar .icon-btn { width: 36px; }
+  .project-name { padding: 0 4px; margin-left: 2px; }
+  .toolbar { flex-direction: row; border-right: 0; border-top: 1px solid var(--line); padding: 4px 8px 4px 4px; }
+  .tools { flex-direction: row; }
+  .tools .icon-btn { width: 44px; height: 44px; }
+  .tools .later { order: 1; } /* alat yang sudah aktif tampil lebih dulu */
+  .color-swatch { margin: 0 0 0 6px; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); flex-direction: column-reverse; padding-bottom: env(safe-area-inset-bottom); }
+  .tabs { border-bottom: 0; }
+  .panel-body { flex: none; height: 38vh; height: 38dvh; border-bottom: 1px solid var(--line); }
+  .panel.collapsed .panel-body { display: none; }
+  /* sepuluh tombol dalam satu baris agar daftar layer tetap terlihat */
+  .layer-actions { flex-wrap: nowrap; gap: 0; }
+  .layer-actions .icon-btn { flex: 1 1 0; width: auto; min-width: 0; }
+  .panel.collapsed .tabs button { border-bottom-color: transparent; color: var(--muted); }
+}
+/* Ponsel lanskap: hemat tinggi layar */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 561px) {
+  .editor { grid-template: "top top top" 46px "tools work panel" minmax(0, 1fr) / 96px minmax(0, 1fr) 232px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+  .tools .later { order: 1; }
+  .tabs button { padding: 4px 2px; }
+  .tabs svg { display: none; }
+}
+@media (pointer: coarse) {
+  .chip { min-height: 38px; }
+  .layer-actions .icon-btn { width: 40px; height: 40px; }
+}
