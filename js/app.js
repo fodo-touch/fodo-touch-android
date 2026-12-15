@@ -4,6 +4,7 @@ import { hydrateIcons } from './icons.js';
 import { createEditor } from './editor.js';
 import { openDialog, field, toast } from './ui.js';
 import { installColorPicker } from './colorpicker.js';
+import { loadSavedFonts } from './fonts.js';
 import { loadSettings, saveSettings, listDrafts, deleteDraft, resetStorage } from './storage.js';
 import { createDraft } from './draft.js';
 import { createBackup, readBackup } from './backup.js';
@@ -279,7 +280,11 @@ async function settingsDialog() {
   const ok = await openDialog({
     title: 'Pengaturan',
     confirm: 'Simpan',
-    body: [field('Batas sisi gambar saat diimpor', max), row('Tampilkan grid', grid), row('Tempel otomatis ke tengah/tepi kanvas', snap), row('Latar kotak-kotak transparansi', checker)],
+    body: [field('Batas sisi gambar saat diimpor', max), row('Tampilkan grid', grid), row('Tempel otomatis ke tengah/tepi kanvas', snap), row('Latar kotak-kotak transparansi', checker),
+      el('div', { class: 'credit-mini' }, el('p', { class: 'note' }, 'Fodo Touch oleh Fadlan Shabila'),
+        el('div', { class: 'credit-links' },
+          el('a', { class: 'btn small', href: 'https://www.instagram.com/fdxyttza/', target: '_blank', rel: 'noopener noreferrer', 'data-credit': 'instagram' }, 'Instagram @fdxyttza'),
+          el('a', { class: 'btn small', href: 'https://www.tiktok.com/@fadlansh4', target: '_blank', rel: 'noopener noreferrer', 'data-credit': 'tiktok' }, 'TikTok @fadlansh4')))],
   });
   if (!ok) return;
   Object.assign(settings, { maxImageSide: Number(max.value), grid: grid.checked, snap: snap.checked, checkerboard: checker.checked });
@@ -333,3 +338,4 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) { resetStorage(); 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#home').hidden) { paintRecent(); paintDrafts(); } });
 
 installColorPicker();
+loadSavedFonts();

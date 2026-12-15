@@ -31,6 +31,14 @@ export function createImageLayer(doc, bitmap, name) {
   return { ...layer, bitmap, scaleX: fit, scaleY: fit };
 }
 
+/** Layer gambar dengan kotak tertentu (koordinat dokumen); dipakai impor PSD. */
+export const createImageLayerAt = (name, bitmap, { left, top }, props = {}) => ({
+  ...common('image', name), x: left + bitmap.width / 2, y: top + bitmap.height / 2,
+  width: bitmap.width, height: bitmap.height, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, bitmap, ...props,
+});
+
+export const createGroup = (name, children, props = {}) => ({ ...common('group', name), collapsed: false, children, ...props });
+
 export const createFillLayer = (doc, color, name = 'Latar') =>
   ({ ...base('fill', name, doc, doc.width, doc.height), color });
 

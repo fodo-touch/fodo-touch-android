@@ -76,9 +76,18 @@ function scaled(layer, [hx, hy], point, free) {
   return { scaleX: nx, scaleY: ny, x: center.x, y: center.y };
 }
 
-/** Shape menyimpan ukuran asli agar tebal garis tidak ikut membesar. */
+const scalePath = (path, kx, ky) => ({
+  ...path,
+  points: path.points.map((p) => ({ ...p, x: p.x * kx, y: p.y * ky, ox: p.ox * kx, oy: p.oy * ky, ix: p.ix * kx, iy: p.iy * ky })),
+});
+
+/**
+ * Shape menyimpan ukuran asli agar tebal garis tidak ikut membesar. Path: skala dimasukkan ke titik-titiknya
+ * sendiri, sehingga tetap berupa path yang bisa diedit titiknya.
+ */
 const settle = (l) => (l.type !== 'shape' ? l : {
   ...l,
+  ...(l.shape === 'path' ? { path: scalePath(l.path, Math.abs(l.scaleX), Math.abs(l.scaleY)) } : {}),
   width: Math.max(1, l.width * Math.abs(l.scaleX)),
   height: Math.max(1, l.height * Math.abs(l.scaleY)),
   scaleX: Math.sign(l.scaleX),

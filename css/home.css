@@ -45,3 +45,9 @@
 .draft { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px dashed var(--accent); }
 .draft > div { flex: 1; min-width: 150px; }
 .draft small { display: block; color: var(--muted); }
+
+.credit p { color: var(--muted); margin: 6px 0 14px; }
+.credit-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.credit-links .btn { text-decoration: none; }
+.credit-links .btn small { opacity: .75; margin-left: 4px; font-weight: 500; }
+.credit-mini { margin-top: 8px; }

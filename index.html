@@ -23,7 +23,7 @@
         <h1>Mulai berkarya.</h1>
         <p>Editor foto berbasis layer untuk sentuhan dan mouse. Foto diproses di perangkat Anda.</p>
         <div class="hero-actions">
-          <button class="btn primary" data-action="open-image"><span data-icon="image"></span>Buka Gambar</button>
+          <button class="btn primary" data-action="open-image"><span data-icon="image"></span>Buka Gambar / PSD / PDF</button>
           <button class="btn" data-action="new-project"><span data-icon="plus"></span>Proyek Baru</button>
           <button class="btn" data-action="open-backup"><span data-icon="save"></span>Buka Cadangan</button>
         </div>
@@ -38,6 +38,14 @@
       <section>
         <h2>Preset Canvas</h2>
         <div id="presets" class="presets"></div>
+      </section>
+      <section class="credit" id="credit">
+        <h2>Tentang pembuat</h2>
+        <p>Fodo Touch dibuat oleh <strong>Fadlan Shabila</strong>. Ikuti dan dukung lewat media sosial:</p>
+        <div class="credit-links">
+          <a class="btn" id="link-instagram" href="https://www.instagram.com/fdxyttza/" target="_blank" rel="noopener noreferrer" aria-label="Instagram Fadlan Shabila, @fdxyttza"><span data-icon="instagram"></span>Instagram <small>@fdxyttza</small></a>
+          <a class="btn" id="link-tiktok" href="https://www.tiktok.com/@fadlansh4" target="_blank" rel="noopener noreferrer" aria-label="TikTok Fadlan Shabila, @fadlansh4"><span data-icon="tiktok"></span>TikTok <small>@fadlansh4</small></a>
+        </div>
       </section>
     </div>
   </main>
@@ -91,7 +99,7 @@
     </aside>
   </main>
 
-  <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+  <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/vnd.adobe.photoshop,application/x-photoshop,.psd,application/pdf,.pdf" multiple hidden>
   <input id="backup-input" type="file" accept=".json,application/json" hidden>
   <div id="drop-hint" class="drop-hint" hidden>Lepaskan gambar di sini</div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

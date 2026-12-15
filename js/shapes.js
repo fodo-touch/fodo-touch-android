@@ -6,7 +6,10 @@ export const FONTS = [['sans-serif', 'Sans'], ['serif', 'Serif'], ['monospace', 
 export const SHAPES = [['rect', 'Kotak'], ['ellipse', 'Elips'], ['line', 'Garis'], ['polygon', 'Poligon']];
 
 const LINE_HEIGHT = 1.2;
-const fontOf = (l) => `${l.italic ? 'italic ' : ''}${l.bold ? '700 ' : '400 '}${l.size}px ${l.font}`;
+const GENERIC = new Set(['sans-serif', 'serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
+/** Nama font pengguna bisa berisi spasi/angka: harus diberi tanda kutip agar valid di CSS. */
+export const familyCss = (name) => (GENERIC.has(name) ? name : `"${String(name).replace(/["\\]/g, '')}", sans-serif`);
+const fontOf = (l) => `${l.italic ? 'italic ' : ''}${l.bold ? '700 ' : '400 '}${l.size}px ${familyCss(l.font)}`;
 
 function setText(ctx, layer) {
   ctx.font = fontOf(layer);

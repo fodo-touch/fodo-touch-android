@@ -5,7 +5,7 @@
  *  - titik dan handle punya area sentuh besar; semua aksi lain ada di bilah opsi
  * Hasil menjadi layer Shape (tetap bisa diedit: pilih layernya lalu "Edit path").
  */
-import { addLayer, createShapeLayer, getActive, getLayer, isLocked, updateLayer } from '../layers.js';
+import { addLayer, createShapeLayer, getActive, getLayer, isLocked, removeLayer, updateLayer } from '../layers.js';
 import { nearestOnPath, pathBounds, setSmooth, splitSegment, tracePath } from '../pathgeo.js';
 import { layerMatrix, apply } from '../transform.js';
 import { newCanvas } from '../paint.js';
@@ -23,20 +23,84 @@ export const pen = {
   points: [],
   closed: false,
   sel: -1,
-  layerId: null, // bukan null = sedang mengedit layer path yang sudah ada
+  layerId: null, // layer Shape milik path ini (dibuat otomatis saat titik ke-2, atau layer lama yang sedang diedit)
+  live: false,   // true = layer dibuat sesi ini (gaya Isi/Garis diatur dari bilah opsi)
+  entry: false,  // true = langkah Undo dokumen untuk path ini sudah dibuka (perubahan berikutnya menyatu)
+  styleTimer: 0,
   key: '',
   drag: null,
+  // riwayat path yang sedang dibuat: tiap langkah = satu titik (atau satu perubahan bentuk)
+  past: [],
+  future: [],
+  last: '{"points":[],"closed":false,"sel":-1}',
   fill: false,
   outline: true,
   outlineColor: '#ffffff',
   strokeWidth: 8,
 
-  activate({ store }) {
+  activate(context) {
+    const { store } = context;
+    this.ctx = context;
+    if (!this.colorBound) { this.colorBound = true; document.getElementById('color')?.addEventListener('input', () => this.onColor()); }
     // path yang belum selesai milik dokumen sebelumnya tidak dibawa ke dokumen baru
     const key = `${store.state.width}x${store.state.height}:${store.name}`;
     if (this.key !== key) { this.key = key; this.reset(); }
+    // layer path dihapus dari luar (Undo dokumen, panel layer): lepaskan path ini
+    if (this.layerId && !getLayer(store.state, this.layerId)) this.reset();
   },
-  reset() { this.points = []; this.closed = false; this.sel = -1; this.layerId = null; this.drag = null; },
+  /** Keluar dari Pen: path sudah ada sebagai layer, jadi cukup dilepas dari alat. */
+  deactivate() { this.flushStyle(); this.reset(); this.ctx = null; },
+  /** Mengganti warna utama saat path masih "hidup": layer path ikut berganti warna. */
+  onColor() {
+    const context = this.ctx;
+    if (!context || !this.live || !this.layerId) return;
+    const { store, getColor } = context;
+    const layer = getLayer(store.state, this.layerId);
+    if (!layer || isLocked(store.state, layer.id)) return;
+    const color = getColor();
+    store.preview(updateLayer(store.state, layer.id, { fill: layer.fill ? color : null, stroke: layer.stroke ? (layer.fill ? layer.stroke : color) : null }));
+    this.pendingStyle = () => store.amend({});
+    clearTimeout(this.styleTimer);
+    this.styleTimer = setTimeout(() => this.flushStyle(), 350);
+  },
+  reset() {
+    clearTimeout(this.styleTimer);
+    this.points = []; this.closed = false; this.sel = -1; this.layerId = null; this.live = false; this.entry = false; this.drag = null;
+    this.clearHistory();
+  },
+  flushStyle() { if (this.pendingStyle) { const fn = this.pendingStyle; this.pendingStyle = null; clearTimeout(this.styleTimer); fn(); } },
+
+  /* ---------- Undo/redo khusus path (Ctrl+Z / tombol Undo saat Pen aktif) ---------- */
+  snapshot() { return JSON.stringify({ points: this.points, closed: this.closed, sel: this.sel }); },
+  clearHistory() { this.past = []; this.future = []; this.last = this.snapshot(); },
+  /** Catat satu langkah bila bentuk path berubah sejak langkah terakhir. */
+  settle() {
+    const now = this.snapshot();
+    // memilih titik saja (tanpa mengubah bentuk) bukan langkah riwayat
+    const shape = (j) => { const o = JSON.parse(j); return JSON.stringify([o.points, o.closed]); };
+    if (shape(now) === shape(this.last)) { this.last = now; return; }
+    this.past.push(this.last);
+    if (this.past.length > 200) this.past.shift();
+    this.future = [];
+    this.last = now;
+  },
+  restore(json) {
+    const s = JSON.parse(json);
+    this.points = s.points; this.closed = s.closed; this.sel = Math.min(s.sel, s.points.length - 1);
+    this.last = json;
+  },
+  canHistory(kind) { return kind === 'undo' ? this.past.length > 0 : this.future.length > 0; },
+  /** Mengembalikan true bila langkah ditangani di sini (bukan riwayat dokumen). */
+  history(kind, context) {
+    if (this.drag) return true; // sedang menyeret: abaikan
+    this.settle();
+    if (!this.canHistory(kind)) return false;
+    if (kind === 'undo') { this.future.push(this.last); this.restore(this.past.pop()); }
+    else { this.past.push(this.last); this.restore(this.future.pop()); }
+    this.sync(context);
+    context.refresh();
+    return true;
+  },
 
   screen(view, p, handle) {
     return view.toScreen(handle ? { x: p.x + p[handle === 'in' ? 'ix' : 'ox'], y: p.y + p[handle === 'in' ? 'iy' : 'oy'] } : p);
@@ -104,7 +168,8 @@ export const pen = {
     view.requestRender();
   },
 
-  up({ view, refresh, ui }, e) {
+  up(context, e) {
+    const { view, refresh, ui } = context;
     const d = this.drag;
     this.drag = null;
     if (!d) return;
@@ -117,6 +182,8 @@ export const pen = {
         this.sel = d.near.index + 1;
       }
     }
+    this.settle();
+    this.sync(context);
     refresh();
     view.requestRender();
   },
@@ -174,33 +241,82 @@ export const pen = {
     ctx.restore();
   },
 
-  /* ---------- Aksi ---------- */
-  commit({ store, ui, getColor, refresh }) {
-    if (this.points.length < 2) { ui.toast('Tambahkan minimal 2 titik'); return; }
-    const doc = store.state;
+  /* ---------- Layer otomatis ---------- */
+  geometry() {
     const b = pathBounds(this.points, this.closed);
     const cx = (b.left + b.right) / 2;
     const cy = (b.top + b.bottom) / 2;
-    const geometry = {
+    return {
       shape: 'path',
       path: { closed: this.closed, points: this.points.map((p) => ({ ...p, x: p.x - cx, y: p.y - cy })) },
       x: cx, y: cy, width: Math.max(1, Math.ceil(b.right - b.left)), height: Math.max(1, Math.ceil(b.bottom - b.top)),
       scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0,
     };
-    const existing = this.layerId && getLayer(doc, this.layerId);
-    if (existing) {
-      if (isLocked(doc, existing.id)) { ui.toast('Layer terkunci'); return; }
-      const scale = (Math.abs(existing.scaleX) + Math.abs(existing.scaleY)) / 2;
-      store.commit('Edit path', updateLayer(doc, existing.id, { ...geometry, strokeWidth: (existing.strokeWidth || 1) * scale }));
-    } else {
-      const color = getColor();
-      const fill = this.fill ? color : null;
-      const stroke = this.outline || !this.fill ? (this.fill ? this.outlineColor : color) : null;
-      store.commit('Path', addLayer(doc, createShapeLayer(doc, `Path ${doc.layers.length + 1}`,
-        { ...geometry, sides: 6, strokeWidth: this.strokeWidth, fill, stroke })));
+  },
+  style(existing, getColor) {
+    const color = getColor();
+    return {
+      fill: this.fill ? (existing?.fill ?? color) : null,
+      stroke: this.outline || !this.fill ? (existing?.stroke ?? (this.fill ? this.outlineColor : color)) : null,
+      strokeWidth: this.strokeWidth,
+    };
+  },
+  /**
+   * Menyamakan layer Shape dengan titik-titik path. Layer dibuat otomatis saat titik ke-2 (satu langkah Undo
+   * "Path"); perubahan berikutnya menyatu ke langkah itu, jadi path selalu terlihat di panel layer.
+   */
+  sync({ store, getColor }, restyle = false) {
+    const doc = store.state;
+    const n = this.points.length;
+    let existing = this.layerId && getLayer(doc, this.layerId);
+    if (this.layerId && !existing) { this.layerId = null; this.live = false; this.entry = false; existing = null; }
+    if (n < 2) {
+      // kurang dari 2 titik bukan path: layer buatan sesi ini ikut hilang
+      if (existing && this.live) {
+        const next = removeLayer(doc, existing.id);
+        this.layerId = null; this.live = false; this.entry = false; // sebelum amend: activate() memeriksa layerId
+        store.amend({ layers: next.layers, activeId: next.activeId });
+      }
+      return;
     }
+    const geo = this.geometry();
+    if (existing) {
+      if (isLocked(doc, existing.id)) return;
+      let patch;
+      if (this.live) patch = restyle ? { ...geo, ...this.style(existing, getColor) } : geo;
+      else {
+        const scale = (Math.abs(existing.scaleX) + Math.abs(existing.scaleY)) / 2;
+        patch = { ...geo, strokeWidth: (existing.strokeWidth || 1) * scale };
+      }
+      const next = updateLayer(doc, existing.id, patch);
+      if (!this.entry) { store.commit('Edit path', next); this.entry = true; }
+      else store.amend({ layers: next.layers });
+    } else {
+      const layer = createShapeLayer(doc, `Path ${doc.layers.length + 1}`, { ...geo, sides: 6, ...this.style(null, getColor) });
+      store.commit('Path', addLayer(doc, layer));
+      this.layerId = layer.id; this.live = true; this.entry = true;
+    }
+  },
+
+  /* ---------- Aksi ---------- */
+  /** Selesai: layer sudah ada, cukup lepaskan path dari alat (layer tetap aktif dan bisa diedit lagi). */
+  commit(context) {
+    const { ui, refresh } = context;
+    if (this.points.length < 2) { ui.toast('Tambahkan minimal 2 titik'); return; }
+    this.flushStyle();
+    this.sync(context);
     this.reset();
     refresh();
+    ui.toast('Path tersimpan sebagai layer. Pilih layernya lalu "Edit path" untuk mengubah.');
+  },
+
+  /** Membuang path: layer buatan sesi ini dihapus (bisa di-Undo). */
+  discard({ store, refresh, view }) {
+    const layer = this.live && this.layerId && getLayer(store.state, this.layerId);
+    const state = layer ? removeLayer(store.state, layer.id) : null;
+    this.reset();
+    if (state) store.commit('Buang path', state);
+    refresh(); view.requestRender();
   },
 
   load({ store, ui, refresh }) {
@@ -216,8 +332,11 @@ export const pen = {
     });
     this.closed = layer.path.closed;
     this.layerId = layer.id;
+    this.live = false;
+    this.entry = false;
     this.sel = -1;
-    ui.toast('Mengedit path. Gaya warna diatur di tab Properti.');
+    this.clearHistory();
+    ui.toast('Mengedit path. Perubahan langsung tersimpan di layer; gaya warna diatur di tab Properti.');
     refresh();
   },
 
@@ -236,44 +355,58 @@ export const pen = {
   },
 
   options(context) {
-    const { refresh, view, ui } = context;
+    const { refresh, view, ui, store } = context;
     const n = this.points.length;
     const selected = this.points[this.sel];
     const toggle = (label, key) => el('label', { class: 'opt' }, el('input', {
-      type: 'checkbox', checked: this[key], onchange: (e) => { this[key] = e.target.checked; refresh(); },
+      type: 'checkbox', checked: this[key], onchange: (e) => { this[key] = e.target.checked; this.sync(context, true); refresh(); },
     }), label);
-    const active = getActive(context.store.state);
+    const width = (v) => {
+      this.strokeWidth = v;
+      const layer = this.live && this.layerId && getLayer(store.state, this.layerId);
+      if (!layer) return;
+      // pratinjau langsung; disatukan ke langkah Undo path setelah jeda (agar slider tidak dibangun ulang saat digeser)
+      store.preview(updateLayer(store.state, layer.id, { strokeWidth: v }));
+      this.pendingStyle = () => { this.sync(context, true); };
+      clearTimeout(this.styleTimer);
+      this.styleTimer = setTimeout(() => this.flushStyle(), 350);
+    };
+    const active = getActive(store.state);
     if (!n) {
       return [
-        el('span', { class: 'hint' }, 'Ketuk = titik · seret = kurva'),
+        el('span', { class: 'hint' }, 'Ketuk = titik · seret = kurva. Path langsung jadi layer.'),
         active?.shape === 'path' && chip('Edit path aktif', () => this.load(context), { class: 'chip primary' }),
         toggle('Isi', 'fill'), toggle('Garis', 'outline'),
         (this.outline || !this.fill) && slider('Tebal', this.strokeWidth, 1, 100, 'px', (v) => { this.strokeWidth = v; }),
       ];
     }
+    const edit = () => { this.settle(); this.sync(context); refresh(); };
     const remove = () => {
       const i = this.sel >= 0 ? this.sel : n - 1;
       this.points = this.points.filter((_, k) => k !== i);
       if (this.points.length < 3) this.closed = false;
       this.sel = Math.min(i, this.points.length - 1);
-      refresh();
+      edit();
     };
     const smoothen = () => {
       const next = setSmooth(this.points, this.sel, this.closed, !selected.smooth);
       if (!next) { ui.toast('Tambahkan titik lain dulu'); return; }
       this.points = this.points.map((p, i) => (i === this.sel ? next : p));
-      refresh();
+      edit();
     };
+    const styled = !this.layerId || this.live;
     return [
-      chip(this.layerId ? 'Simpan' : 'Selesai', () => this.commit(context), { class: 'chip primary' }),
+      chip('Selesai', () => this.commit(context), { class: 'chip primary' }),
       chip('Hapus titik', remove),
       selected && chip(selected.smooth ? 'Jadikan sudut' : 'Jadikan halus', smoothen),
-      n >= 3 && chip(this.closed ? 'Buka path' : 'Tutup path', () => { this.closed = !this.closed; refresh(); }),
+      n >= 3 && chip(this.closed ? 'Buka path' : 'Tutup path', () => { this.closed = !this.closed; edit(); }),
       n >= 3 && chip('Jadi seleksi', () => this.toSelection(context)),
-      !this.layerId && toggle('Isi', 'fill'),
-      !this.layerId && toggle('Garis', 'outline'),
-      !this.layerId && (this.outline || !this.fill) && slider('Tebal', this.strokeWidth, 1, 100, 'px', (v) => { this.strokeWidth = v; }),
-      chip(this.layerId ? 'Batal edit' : 'Buang path', () => { this.reset(); refresh(); view.requestRender(); }),
+      styled && toggle('Isi', 'fill'),
+      styled && toggle('Garis', 'outline'),
+      styled && (this.outline || !this.fill) && slider('Tebal', this.strokeWidth, 1, 100, 'px', width),
+      this.live
+        ? chip('Hapus path', () => this.discard(context))
+        : chip(this.layerId ? 'Keluar edit' : 'Buang titik', () => { this.reset(); refresh(); view.requestRender(); }),
     ];
   },
 };

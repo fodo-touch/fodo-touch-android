@@ -118,3 +118,9 @@ export async function putDraft(record, keep) {
 }
 
 export const deleteDraft = (id) => transaction(['data'], 'readwrite', (d) => d.delete(id));
+
+/* Font pengguna: disimpan di store 'data' dengan awalan "font:" (tidak muncul di daftar proyek). */
+const fontRange = () => IDBKeyRange.bound('font:', 'font:\uffff');
+export const listFonts = () => transaction(['data'], 'readonly', (d) => d.getAll(fontRange()));
+export const putFont = (record) => transaction(['data'], 'readwrite', (d) => d.put(record));
+export const deleteFont = (id) => transaction(['data'], 'readwrite', (d) => d.delete(id));

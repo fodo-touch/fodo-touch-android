@@ -10,6 +10,8 @@ import { editSelection, paintBlocker } from './operations.js';
 import { attachGestures } from './gestures.js';
 import { addLayer, allLayers, createDocument, createEmptyLayer, createImageLayer, createFillLayer, getActive, isProtected, removeLayer } from './layers.js';
 import { decodeImage, isSupported } from './import.js';
+import { isPsdFile, psdToDocument, psdNotes } from './import-psd.js';
+import { isPdfFile, importPdf } from './import-pdf.js';
 import { toast, setupTabs } from './ui.js';
 import { createLayersPanel } from './panels/layers.js';
 import { createPropertiesPanel } from './panels/properties.js';
@@ -17,6 +19,7 @@ import { createHistoryPanel } from './panels/history.js';
 import { createAdjustPanel } from './adjustments.js';
 import { pruneAdjusted } from './process.js';
 import { saveSettings } from './storage.js';
+import { fontEvents } from './fonts.js';
 
 export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, onBackup }) {
   const store = new Store();
@@ -71,6 +74,9 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
     view.requestRender();
   }
 
+  // font baru terpasang/dihapus: gambar ulang teks dan segarkan opsi alat
+  fontEvents.addEventListener('change', () => { view.requestRender(); paintOptions(); });
+
   function paintOptions() {
     const bar = $('#tool-options');
     const nodes = (store.state ? tool.options?.(context) || [] : []).filter(Boolean);
@@ -78,6 +84,18 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
     bar.replaceChildren(...nodes);
     bar.hidden = !nodes.length;
     bar.scrollLeft = scroll;
+    syncHistoryButtons();
+  }
+
+  /** Alat (mis. Pen) boleh punya riwayat sendiri yang didahulukan dari riwayat dokumen. */
+  function syncHistoryButtons() {
+    if (!store.state) return;
+    $('#undo').disabled = !(store.history.canUndo || tool.canHistory?.('undo'));
+    $('#redo').disabled = !(store.history.canRedo || tool.canHistory?.('redo'));
+  }
+  function stepHistory(kind) {
+    if (!tool.history?.(kind, context)) kind === 'undo' ? store.undo() : store.redo();
+    syncHistoryButtons();
   }
   colorInput.addEventListener('input', paintOptions);
   view.overlay = (ctx) => tool.overlay?.(context, ctx);
@@ -109,8 +127,7 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
     paintOptions();
     view.requestRender();
     panels.forEach((p) => p.render());
-    $('#undo').disabled = !store.history.canUndo;
-    $('#redo').disabled = !store.history.canRedo;
+    syncHistoryButtons();
     nameInput.value = store.name;
     onStatus();
   });
@@ -123,8 +140,8 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
 
   $('#save').addEventListener('click', onSave);
   $('#export').addEventListener('click', onExport);
-  $('#undo').addEventListener('click', () => store.undo());
-  $('#redo').addEventListener('click', () => store.redo());
+  $('#undo').addEventListener('click', () => stepHistory('undo'));
+  $('#redo').addEventListener('click', () => stepHistory('redo'));
   const zoomActions = { in: () => view.zoomAt(1.25), out: () => view.zoomAt(0.8), fit: () => view.fit(), actual: () => view.actualSize() };
   $$('[data-zoom]').forEach((b) => b.addEventListener('click', zoomActions[b.dataset.zoom]));
   $('#grid-toggle').addEventListener('click', () => {
@@ -152,10 +169,10 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
     if ($('#editor').hidden || $('#dialog').open || e.target.closest?.('input, select, textarea')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
-      if (key === 'z') e.shiftKey ? store.redo() : store.undo();
+      if (key === 'z') stepHistory(e.shiftKey ? 'redo' : 'undo');
       else if (key === 's') onSave();
       else if (key === 'e') onExport();
-      else if (key === 'y') store.redo();
+      else if (key === 'y') stepHistory('redo');
       else if (key === '0') view.fit();
       else if (key === '1') view.actualSize();
       else return;
@@ -192,7 +209,7 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
       catch { failed++; }
     }
     const resized = images.find((i) => i.resized);
-    if (failed) toast(`${failed} file dilewati. Gunakan JPG, PNG, atau WebP yang tidak rusak.`);
+    if (failed) toast(`${failed} file dilewati. Gunakan JPG, PNG, WebP, PSD, atau PDF yang tidak rusak.`);
     else if (resized) toast(`Gambar ${resized.original} diperkecil agar ringan di memori`);
     return images;
   }
@@ -224,6 +241,27 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
     },
     /** Dokumen baru seukuran gambar pertama; gambar lain jadi layer di atasnya. */
     async openImages(files) {
+      const psd = files.find(isPsdFile);
+      if (psd) {
+        try {
+          toast('Membaca PSD…');
+          const { state, name, report } = await psdToDocument(psd);
+          open(name, state, 'Buka PSD');
+          const notes = psdNotes(report);
+          toast(`PSD dibuka: ${report.layers} layer${files.length > 1 ? ' (file lain dilewati)' : ''}${notes.length ? `. Catatan: ${notes.join('; ')}` : ''}`);
+          return true;
+        } catch (error) { toast(error.message || 'PSD tidak bisa dibuka'); return false; }
+      }
+      const pdf = files.find(isPdfFile);
+      if (pdf) {
+        try {
+          const result = await importPdf(pdf, settings.maxImageSide);
+          if (!result) return false;
+          const state = addLayer(createDocument(result.bitmap.width, result.bitmap.height), createImageLayer({ width: result.bitmap.width, height: result.bitmap.height }, result.bitmap, result.name));
+          open(result.name, state, 'Buka PDF');
+          return true;
+        } catch (error) { toast(error.message || 'PDF tidak bisa dibuka'); return false; }
+      }
       const images = await decodeAll(files);
       if (!images.length) return false;
       const first = images[0];
@@ -233,6 +271,19 @@ export function createEditor({ settings, pickFiles, onStatus, onSave, onExport, 
       return true;
     },
     async addImages(files) {
+      if (files.some(isPsdFile)) { toast('PSD dibuka lewat "Buka Gambar" agar layer-nya tetap terpisah'); files = files.filter((f) => !isPsdFile(f)); }
+      const pdfs = files.filter(isPdfFile);
+      let added = store.state;
+      let pdfCount = 0;
+      for (const pdf of pdfs) {
+        try {
+          const result = await importPdf(pdf, settings.maxImageSide);
+          if (result) { added = addLayer(added, createImageLayer(added, result.bitmap, result.name)); pdfCount++; }
+        } catch (error) { toast(error.message || 'PDF tidak bisa dibuka'); }
+      }
+      if (pdfCount) store.commit(pdfCount > 1 ? `Tambah ${pdfCount} halaman PDF` : 'Tambah halaman PDF', added);
+      files = files.filter((f) => !isPdfFile(f));
+      if (!files.length) return;
       const images = await decodeAll(files);
       if (!images.length) return;
       let state = store.state;

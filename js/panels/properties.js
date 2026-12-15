@@ -6,6 +6,8 @@ import { toast, openDialog, field } from '../ui.js';
 import { EFFECTS } from '../effects.js';
 import { flipDocument, resizeCanvas, resizeImage, rotateDocument } from '../docops.js';
 import { editTextDialog } from '../tools/text.js';
+import { customFonts, fontEvents } from '../fonts.js';
+import { openFontManager } from '../fontdialog.js';
 
 const MAX_DOC = 4096;
 
@@ -46,6 +48,14 @@ export function createPropertiesPanel({ store, startPerspective, backup }) {
   const toggle = (label, on, disabled, onclick) =>
     el('button', { type: 'button', class: 'btn small', disabled, 'aria-pressed': String(on), onclick }, label);
 
+  /** Font bawaan + font pengguna; font yang dipakai layer tetapi belum terpasang ditandai. */
+  const fontList = (current) => {
+    const custom = customFonts();
+    const list = [...FONTS, ...custom.map((f) => [f, f])];
+    if (!list.some(([v]) => v === current)) list.push([current, `${current} (tidak terpasang)`]);
+    return list;
+  };
+
   function textControls(layer, off, set) {
     const update = (changes) => set('Ubah teks', fitText({ ...layer, ...changes }));
     return [
@@ -54,7 +64,7 @@ export function createPropertiesPanel({ store, startPerspective, backup }) {
         onclick: async () => { const value = await editTextDialog(layer.text); if (value) update({ text: value }); },
       }, 'Ubah isi teks'),
       el('div', { class: 'row' },
-        choiceField('Font', FONTS, layer.font, off, (font) => update({ font })),
+        choiceField('Font', fontList(layer.font), layer.font, off, (font) => update({ font })),
         numberField('Ukuran', layer.size, off, (size) => update({ size }), 4, 1000)),
       el('div', { class: 'row field' },
         toggle('Bold', layer.bold, off, () => update({ bold: !layer.bold })),
@@ -63,7 +73,8 @@ export function createPropertiesPanel({ store, startPerspective, backup }) {
         choiceField('Rata', [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']], layer.align, off, (align) => update({ align })),
         numberField('Jarak huruf', layer.letterSpacing, off, (letterSpacing) => update({ letterSpacing }), -20, 200)),
       colorField('Warna teks', layer.color, off, (color) => ({ color }), layer.id, 'Warna teks'),
-      el('p', { class: 'note' }, 'Opacity teks diatur di tab Layer. Bentuk huruf mengikuti font perangkat.'),
+      el('button', { type: 'button', class: 'btn small field', 'data-action-fonts': '', onclick: () => openFontManager() }, 'Tambah font dari perangkat…'),
+      el('p', { class: 'note' }, 'Opacity teks diatur di tab Layer. Font tambahan tersimpan di browser ini; di perangkat lain teks memakai font cadangan.'),
     ];
   }
 
@@ -212,6 +223,8 @@ export function createPropertiesPanel({ store, startPerspective, backup }) {
     if (layer.type !== 'group' && layer.type !== 'empty') parts.push(...effectControls(layer, off));
     root.replaceChildren(...parts.filter(Boolean), ...documentControls());
   }
+
+  fontEvents.addEventListener('change', () => { if (store.state) render(); });
 
   return { render };
 }

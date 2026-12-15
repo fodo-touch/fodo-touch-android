@@ -1,5 +1,7 @@
 import { addLayer, allLayers, createTextLayer, isLocked, updateLayer } from '../layers.js';
-import { fitText } from '../shapes.js';
+import { FONTS, fitText } from '../shapes.js';
+import { customFonts } from '../fonts.js';
+import { openFontManager } from '../fontdialog.js';
 import { toLayerPoint } from '../transform.js';
 import { openDialog, field } from '../ui.js';
 import { el } from '../utils.js';
@@ -14,6 +16,17 @@ export async function editTextDialog(initial = '') {
 
 /** Ketuk area kosong: teks baru. Ketuk teks yang ada: ubah isinya. */
 export const text = {
+  font: 'sans-serif',
+
+  options() {
+    const list = [...FONTS, ...customFonts().map((f) => [f, f])];
+    if (!list.some(([v]) => v === this.font)) this.font = 'sans-serif';
+    const select = el('select', { 'aria-label': 'Font teks baru', 'data-text-font': '', onchange: (e) => { this.font = e.target.value; } },
+      ...list.map(([v, name]) => el('option', { value: v }, name)));
+    select.value = this.font;
+    return [select, el('button', { type: 'button', class: 'chip', 'data-open-fonts': '', onclick: () => openFontManager() }, 'Tambah font…')];
+  },
+
   async up({ store, ui, getColor }, e) {
     if (e.moved) return;
     const existing = allLayers(store.state.layers).reverse()
@@ -30,7 +43,7 @@ export const text = {
     const point = e.doc;
     const value = await editTextDialog();
     if (!value) return;
-    const layer = fitText(createTextLayer(store.state, value, point, getColor()));
+    const layer = fitText({ ...createTextLayer(store.state, value, point, getColor()), font: this.font });
     store.commit('Tambah teks', addLayer(store.state, layer));
   },
 };
