@@ -31,10 +31,13 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 15859902
+          packages: 'platform-tools'
 
       - name: Install Android SDK components
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37"
 
       - name: Install dependencies
         run: npm ci
@@ -56,3 +59,4 @@ jobs:
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/bundle/debug/*.aab
           if-no-files-found: error
+
