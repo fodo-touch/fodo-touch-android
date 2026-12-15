@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fodo Touch</string>
+    <string name="title_activity_main">Fodo Touch</string>
+    <string name="package_name">com.fodotouch.editor</string>
+    <string name="custom_url_scheme">com.fodotouch.editor</string>
+</resources>

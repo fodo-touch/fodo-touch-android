@@ -1,0 +1,47 @@
+.editor {
+  display: grid; overflow: hidden;
+  grid-template: "top top top" 52px "tools work panel" minmax(0, 1fr) / 56px minmax(0, 1fr) 300px;
+}
+.topbar {
+  grid-area: top; display: flex; align-items: center; gap: 2px; padding: 0 8px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.topbar > [data-action="home"] svg { width: 28px; height: 28px; }
+.project-name { flex: 1; max-width: 260px; margin: 0 auto 0 6px; background: transparent; border-color: transparent; font-weight: 600; text-overflow: ellipsis; }
+.project-name:hover, .project-name:focus { border-color: var(--line); }
+.toolbar {
+  grid-area: tools; display: flex; flex-direction: column; align-items: center; min-height: 0;
+  background: var(--surface); border-right: 1px solid var(--line); padding: 6px 0;
+}
+.tools { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; min-width: 0; flex: 1; scrollbar-width: none; }
+.tools::-webkit-scrollbar { display: none; }
+.tools .icon-btn.active { background: var(--accent-fill); color: var(--accent-ink); }
+.color-swatch { flex: none; margin-top: 6px; }
+.workspace { grid-area: work; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+/* 52px di bawah disediakan untuk bilah opsi alat agar tidak menutupi gambar */
+#view { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 52px); touch-action: none; display: block; }
+.floating {
+  position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: #161924eb; border: 1px solid var(--line); border-radius: var(--radius);
+}
+.floating.top { top: 8px; right: 8px; }
+.floating.options {
+  bottom: 3px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px);
+  min-height: 46px; padding: 3px 8px; gap: 6px; font-size: 13px; white-space: nowrap;
+  overflow-x: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.floating.options > * { flex: none; }
+.floating.options i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); margin-right: 6px; }
+.floating.options select { width: auto; }
+.floating.options .hint { color: var(--muted); }
+.opt { display: flex; align-items: center; gap: 6px; }
+.opt input[type="range"] { width: 90px; }
+.opt input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.opt output { min-width: 44px; font-variant-numeric: tabular-nums; }
+.chip.primary, .chip.primary:hover { background: var(--accent-fill); color: var(--accent-ink); font-weight: 600; }
+.zoombar { bottom: 60px; left: 50%; transform: translateX(-50%); }
+.zoombar .icon-btn { width: 34px; height: 34px; }
+.zoombar output { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+
+#save { position: relative; }
+#save.unsaved::after { content: ""; position: absolute; top: 7px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
