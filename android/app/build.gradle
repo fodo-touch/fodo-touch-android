@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "com.fodotouch.editor"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Di GitHub Actions nomornya naik otomatis, agar APK baru bisa menimpa yang lama.
+        versionCode((System.getenv("FODO_VERSION_CODE") ?: "1").toInteger())
+        versionName "1.0.${System.getenv("FODO_VERSION_CODE") ?: "0"}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +23,20 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ks = System.getenv("FODO_KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("FODO_KEYSTORE_PASSWORD")
+                keyAlias "fodotouch"
+                keyPassword System.getenv("FODO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("FODO_KEYSTORE_FILE")) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -31,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation "androidx.documentfile:documentfile:1.0.1"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

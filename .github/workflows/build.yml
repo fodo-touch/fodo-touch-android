@@ -17,6 +17,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout source website
+        uses: actions/checkout@v4
+        with:
+          repository: fodo-touch/fodo-touch.github.io
+          ref: main
+          path: website-src
+
+      - name: Sync website ke www
+        run: |
+          bash scripts/sync-website.sh website-src www
+          echo "Versi website: $(git -C website-src log -1 --format='%h %s')"
+          rm -rf website-src
+
+      - name: Buat ikon launcher dari logo website
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin python3-pil
+          /usr/bin/python3 scripts/generate_icons.py www/assets/icons/logo.svg android/app/src/main/res
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -60,3 +79,28 @@ jobs:
             android/app/build/outputs/bundle/debug/*.aab
           if-no-files-found: error
 
+      - name: Build APK dan AAB release (bertanda tangan)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FODO_KEYSTORE_BASE64 }}
+          FODO_KEYSTORE_PASSWORD: ${{ secrets.FODO_KEYSTORE_PASSWORD }}
+          FODO_VERSION_CODE: ${{ github.run_number }}
+        working-directory: android
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$FODO_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Secret kunci belum diisi, build release dilewati."
+            exit 0
+          fi
+          export FODO_KEYSTORE_FILE="$RUNNER_TEMP/fodo.keystore"
+          trap 'rm -f "$FODO_KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FODO_KEYSTORE_FILE"
+          ./gradlew assembleRelease bundleRelease
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload APK dan AAB release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fodo-Touch-Release
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: ignore
