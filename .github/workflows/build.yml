@@ -17,6 +17,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout source website
+        uses: actions/checkout@v4
+        with:
+          repository: fodo-touch/fodo-touch.github.io
+          ref: main
+          path: website-src
+
+      - name: Sync website ke www
+        run: |
+          bash scripts/sync-website.sh website-src www
+          echo "Versi website: $(git -C website-src log -1 --format='%h %s')"
+          rm -rf website-src
+
+      - name: Buat ikon launcher dari logo website
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin python3-pil
+          /usr/bin/python3 scripts/generate_icons.py www/assets/icons/logo.svg android/app/src/main/res
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
